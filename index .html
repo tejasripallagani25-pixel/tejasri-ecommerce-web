@@ -1,0 +1,504 @@
+import { useState, useReducer, createContext, useContext, useEffect } from "react";
+
+// ─── Theme & Design Tokens ────────────────────────────────────────────────────
+const COLORS = {
+  brand: "#1a1a2e",
+  accent: "#e94560",
+  accentLight: "#ff6b6b",
+  surface: "#16213e",
+  card: "#0f3460",
+  gold: "#f5a623",
+  success: "#27ae60",
+  text: "#eaeaea",
+  muted: "#8892a4",
+  white: "#ffffff",
+  bg: "#0d0d1a",
+};
+
+// ─── Mock Data ────────────────────────────────────────────────────────────────
+const PRODUCTS = [
+  { id: 1, name: "Wireless Headphones", price: 79.99, category: "Electronics", stock: 15, image: "🎧", rating: 4.5, reviews: 128 },
+  { id: 2, name: "Mechanical Keyboard", price: 129.99, category: "Electronics", stock: 8, image: "⌨️", rating: 4.8, reviews: 95 },
+  { id: 3, name: "USB-C Hub", price: 49.99, category: "Electronics", stock: 22, image: "🔌", rating: 4.2, reviews: 64 },
+  { id: 4, name: "Running Shoes", price: 89.99, category: "Footwear", stock: 11, image: "👟", rating: 4.6, reviews: 210 },
+  { id: 5, name: "Yoga Mat", price: 34.99, category: "Fitness", stock: 30, image: "🧘", rating: 4.4, reviews: 87 },
+  { id: 6, name: "Water Bottle", price: 24.99, category: "Fitness", stock: 45, image: "💧", rating: 4.7, reviews: 156 },
+  { id: 7, name: "Leather Wallet", price: 39.99, category: "Accessories", stock: 18, image: "👛", rating: 4.3, reviews: 73 },
+  { id: 8, name: "Sunglasses", price: 59.99, category: "Accessories", stock: 14, image: "🕶️", rating: 4.5, reviews: 99 },
+  { id: 9, name: "Desk Lamp", price: 44.99, category: "Home", stock: 20, image: "💡", rating: 4.1, reviews: 52 },
+  { id: 10, name: "Coffee Mug", price: 19.99, category: "Home", stock: 60, image: "☕", rating: 4.9, reviews: 302 },
+  { id: 11, name: "Backpack", price: 69.99, category: "Accessories", stock: 9, image: "🎒", rating: 4.6, reviews: 145 },
+  { id: 12, name: "Smart Watch", price: 199.99, category: "Electronics", stock: 5, image: "⌚", rating: 4.7, reviews: 188 },
+];
+
+const CATEGORIES = ["All", ...new Set(PRODUCTS.map(p => p.category))];
+
+const MOCK_USERS = [
+  { id: 1, email: "admin@shop.com", password: "admin123", role: "admin", name: "Admin User" },
+  { id: 2, email: "user@shop.com", password: "user123", role: "user", name: "Jane Doe" },
+];
+
+// ─── Auth Context ─────────────────────────────────────────────────────────────
+const AuthContext = createContext(null);
+function useAuth() { return useContext(AuthContext); }
+
+// ─── Cart Reducer ─────────────────────────────────────────────────────────────
+function cartReducer(state, action) {
+  switch (action.type) {
+    case "ADD": {
+      const exists = state.find(i => i.id === action.product.id);
+      if (exists) return state.map(i => i.id === action.product.id ? { ...i, qty: i.qty + 1 } : i);
+      return [...state, { ...action.product, qty: 1 }];
+    }
+    case "REMOVE": return state.filter(i => i.id !== action.id);
+    case "UPDATE_QTY": return state.map(i => i.id === action.id ? { ...i, qty: Math.max(1, action.qty) } : i);
+    case "CLEAR": return [];
+    default: return state;
+  }
+}
+
+// ─── Styles ───────────────────────────────────────────────────────────────────
+const S = {
+  app: { minHeight: "100vh", background: COLORS.bg, color: COLORS.text, fontFamily: "'Segoe UI', system-ui, sans-serif" },
+  nav: { background: COLORS.brand, borderBottom: `2px solid ${COLORS.accent}`, padding: "0 24px", display: "flex", alignItems: "center", justifyContent: "space-between", height: 60, position: "sticky", top: 0, zIndex: 100 },
+  logo: { fontSize: 22, fontWeight: 800, color: COLORS.white, letterSpacing: "-0.5px", cursor: "pointer" },
+  logoSpan: { color: COLORS.accent },
+  navLinks: { display: "flex", gap: 8, alignItems: "center" },
+  navBtn: (active) => ({ background: active ? COLORS.accent : "transparent", color: COLORS.white, border: "none", padding: "8px 14px", borderRadius: 8, cursor: "pointer", fontWeight: 600, fontSize: 14, transition: "all 0.2s" }),
+  badge: { background: COLORS.accent, color: "#fff", borderRadius: "50%", width: 18, height: 18, fontSize: 11, display: "inline-flex", alignItems: "center", justifyContent: "center", marginLeft: 4, fontWeight: 700 },
+  main: { maxWidth: 1200, margin: "0 auto", padding: "24px 16px" },
+  hero: { background: `linear-gradient(135deg, ${COLORS.surface} 0%, ${COLORS.card} 100%)`, borderRadius: 16, padding: "40px 32px", marginBottom: 32, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 },
+  heroTitle: { fontSize: 36, fontWeight: 900, margin: 0, lineHeight: 1.1 },
+  heroSub: { color: COLORS.muted, marginTop: 8, fontSize: 16 },
+  accentText: { color: COLORS.accent },
+  filters: { display: "flex", gap: 8, marginBottom: 24, flexWrap: "wrap", alignItems: "center" },
+  filterBtn: (active) => ({ padding: "6px 16px", borderRadius: 20, border: `1.5px solid ${active ? COLORS.accent : COLORS.card}`, background: active ? COLORS.accent : "transparent", color: active ? "#fff" : COLORS.muted, cursor: "pointer", fontSize: 13, fontWeight: 600, transition: "all 0.15s" }),
+  searchInput: { background: COLORS.surface, border: `1px solid ${COLORS.card}`, borderRadius: 8, padding: "8px 14px", color: COLORS.text, fontSize: 14, outline: "none", width: 200 },
+  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 16 },
+  card: { background: COLORS.surface, borderRadius: 12, padding: 20, border: `1px solid ${COLORS.card}`, transition: "transform 0.2s, box-shadow 0.2s", cursor: "default" },
+  productEmoji: { fontSize: 52, textAlign: "center", marginBottom: 12, display: "block" },
+  productName: { fontWeight: 700, fontSize: 15, marginBottom: 4, color: COLORS.white },
+  productPrice: { color: COLORS.accent, fontWeight: 800, fontSize: 18, marginBottom: 4 },
+  productMeta: { color: COLORS.muted, fontSize: 12, marginBottom: 12 },
+  rating: { color: COLORS.gold, fontSize: 12 },
+  stockBadge: (s) => ({ display: "inline-block", padding: "2px 8px", borderRadius: 4, fontSize: 11, fontWeight: 700, background: s > 10 ? "#1a3a2a" : s > 0 ? "#3a2a1a" : "#3a1a1a", color: s > 10 ? COLORS.success : s > 0 ? COLORS.gold : COLORS.accent }),
+  btn: (variant = "primary", sm) => ({
+    background: variant === "primary" ? COLORS.accent : variant === "success" ? COLORS.success : variant === "ghost" ? "transparent" : COLORS.card,
+    color: "#fff", border: variant === "ghost" ? `1px solid ${COLORS.card}` : "none",
+    padding: sm ? "6px 12px" : "10px 18px", borderRadius: 8, cursor: "pointer",
+    fontWeight: 700, fontSize: sm ? 12 : 14, transition: "opacity 0.15s", width: sm ? "auto" : "100%", marginTop: sm ? 0 : 8,
+  }),
+  cartPanel: { position: "fixed", right: 0, top: 0, bottom: 0, width: 360, background: COLORS.brand, borderLeft: `2px solid ${COLORS.accent}`, zIndex: 200, display: "flex", flexDirection: "column", boxShadow: "-8px 0 32px rgba(0,0,0,0.5)" },
+  cartHeader: { padding: "20px 24px", borderBottom: `1px solid ${COLORS.card}`, display: "flex", justifyContent: "space-between", alignItems: "center" },
+  cartBody: { flex: 1, overflowY: "auto", padding: "16px 24px" },
+  cartItem: { display: "flex", gap: 12, alignItems: "center", marginBottom: 16, padding: 12, background: COLORS.surface, borderRadius: 10 },
+  cartFooter: { padding: "20px 24px", borderTop: `1px solid ${COLORS.card}` },
+  overlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 150 },
+  sectionTitle: { fontSize: 22, fontWeight: 800, marginBottom: 16, color: COLORS.white },
+  orderCard: { background: COLORS.surface, borderRadius: 12, padding: 20, marginBottom: 12, border: `1px solid ${COLORS.card}` },
+  statusBadge: (s) => ({ display: "inline-block", padding: "3px 10px", borderRadius: 6, fontSize: 12, fontWeight: 700, background: s === "Delivered" ? "#1a3a2a" : s === "Processing" ? "#1a2a3a" : s === "Shipped" ? "#2a1a3a" : "#3a2a1a", color: s === "Delivered" ? COLORS.success : s === "Processing" ? "#4fc3f7" : s === "Shipped" ? "#ce93d8" : COLORS.gold }),
+  formGroup: { marginBottom: 16 },
+  label: { display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600, color: COLORS.muted },
+  input: { width: "100%", background: COLORS.surface, border: `1px solid ${COLORS.card}`, borderRadius: 8, padding: "10px 14px", color: COLORS.text, fontSize: 14, outline: "none", boxSizing: "border-box" },
+  loginBox: { maxWidth: 400, margin: "80px auto", background: COLORS.surface, borderRadius: 16, padding: 40, border: `1px solid ${COLORS.card}` },
+  adminTable: { width: "100%", borderCollapse: "collapse" },
+  th: { background: COLORS.card, padding: "10px 14px", textAlign: "left", fontSize: 13, color: COLORS.muted, fontWeight: 600 },
+  td: { padding: "12px 14px", borderBottom: `1px solid ${COLORS.card}`, fontSize: 14 },
+  tabs: { display: "flex", gap: 4, marginBottom: 24, background: COLORS.surface, borderRadius: 10, padding: 4 },
+  tab: (active) => ({ flex: 1, padding: "8px 0", borderRadius: 8, border: "none", background: active ? COLORS.accent : "transparent", color: active ? "#fff" : COLORS.muted, cursor: "pointer", fontWeight: 700, fontSize: 13, transition: "all 0.2s" }),
+  toast: { position: "fixed", bottom: 24, left: "50%", transform: "translateX(-50%)", background: COLORS.success, color: "#fff", padding: "12px 24px", borderRadius: 10, fontWeight: 700, zIndex: 999, fontSize: 14 },
+  statCard: { background: COLORS.surface, borderRadius: 12, padding: 20, border: `1px solid ${COLORS.card}`, textAlign: "center" },
+  statNum: { fontSize: 32, fontWeight: 900, color: COLORS.accent },
+  statLabel: { color: COLORS.muted, fontSize: 13, marginTop: 4 },
+};
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+function Toast({ msg }) {
+  return msg ? <div style={S.toast}>✓ {msg}</div> : null;
+}
+
+// ─── Star Rating ──────────────────────────────────────────────────────────────
+function Stars({ rating }) {
+  return <span style={S.rating}>{"★".repeat(Math.floor(rating))}{"☆".repeat(5 - Math.floor(rating))} {rating} </span>;
+}
+
+// ─── Product Card ─────────────────────────────────────────────────────────────
+function ProductCard({ product, onAdd }) {
+  return (
+    <div style={S.card}>
+      <span style={S.productEmoji}>{product.image}</span>
+      <div style={S.productName}>{product.name}</div>
+      <div style={{ marginBottom: 4 }}><Stars rating={product.rating} /><span style={{ color: COLORS.muted, fontSize: 11 }}>({product.reviews})</span></div>
+      <div style={{ marginBottom: 8 }}><span style={S.stockBadge(product.stock)}>{product.stock > 10 ? "In Stock" : product.stock > 0 ? `Only ${product.stock} left` : "Out of Stock"}</span></div>
+      <div style={S.productPrice}>${product.price.toFixed(2)}</div>
+      <button style={S.btn("primary")} onClick={() => onAdd(product)} disabled={product.stock === 0}>
+        {product.stock === 0 ? "Out of Stock" : "Add to Cart"}
+      </button>
+    </div>
+  );
+}
+
+// ─── Cart Panel ───────────────────────────────────────────────────────────────
+function CartPanel({ cart, dispatch, onClose, onCheckout }) {
+  const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  return (
+    <>
+      <div style={S.overlay} onClick={onClose} />
+      <div style={S.cartPanel}>
+        <div style={S.cartHeader}>
+          <span style={{ fontWeight: 800, fontSize: 18 }}>🛒 Cart ({cart.length})</span>
+          <button style={{ ...S.btn("ghost", true), width: "auto" }} onClick={onClose}>✕</button>
+        </div>
+        <div style={S.cartBody}>
+          {cart.length === 0 && <div style={{ color: COLORS.muted, textAlign: "center", marginTop: 40 }}>Your cart is empty</div>}
+          {cart.map(item => (
+            <div key={item.id} style={S.cartItem}>
+              <span style={{ fontSize: 28 }}>{item.image}</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>{item.name}</div>
+                <div style={{ color: COLORS.accent, fontSize: 13, fontWeight: 700 }}>${item.price.toFixed(2)}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+                  <button style={{ ...S.btn("ghost", true), width: 24, height: 24, padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={() => dispatch({ type: "UPDATE_QTY", id: item.id, qty: item.qty - 1 })}>−</button>
+                  <span style={{ fontSize: 13, fontWeight: 700 }}>{item.qty}</span>
+                  <button style={{ ...S.btn("ghost", true), width: 24, height: 24, padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={() => dispatch({ type: "UPDATE_QTY", id: item.id, qty: item.qty + 1 })}>+</button>
+                </div>
+              </div>
+              <button style={{ ...S.btn("ghost", true), width: "auto" }} onClick={() => dispatch({ type: "REMOVE", id: item.id })}>🗑</button>
+            </div>
+          ))}
+        </div>
+        <div style={S.cartFooter}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
+            <span style={{ fontWeight: 700 }}>Total</span>
+            <span style={{ color: COLORS.accent, fontWeight: 900, fontSize: 20 }}>${total.toFixed(2)}</span>
+          </div>
+          <button style={S.btn("success")} onClick={onCheckout} disabled={cart.length === 0}>Proceed to Checkout</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ─── Checkout Modal ───────────────────────────────────────────────────────────
+function CheckoutModal({ cart, onClose, onConfirm }) {
+  const [step, setStep] = useState(1);
+  const [form, setForm] = useState({ name: "", email: "", address: "", city: "", card: "", expiry: "", cvv: "" });
+  const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
+
+  return (
+    <>
+      <div style={{ ...S.overlay, zIndex: 250 }} onClick={onClose} />
+      <div style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 300, padding: 16 }}>
+        <div style={{ background: COLORS.brand, borderRadius: 16, padding: 32, width: "100%", maxWidth: 480, border: `1px solid ${COLORS.card}` }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 24 }}>
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Checkout</h2>
+            <button style={{ ...S.btn("ghost", true), width: "auto" }} onClick={onClose}>✕</button>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginBottom: 24 }}>
+            {["Shipping", "Payment", "Review"].map((s, i) => (
+              <div key={s} style={{ flex: 1, textAlign: "center", padding: "6px 0", borderRadius: 6, background: step > i ? COLORS.accent : COLORS.surface, color: step > i ? "#fff" : COLORS.muted, fontSize: 12, fontWeight: 700, transition: "all 0.2s" }}>{s}</div>
+            ))}
+          </div>
+
+          {step === 1 && (
+            <div>
+              <div style={S.formGroup}><label style={S.label}>Full Name</label><input style={S.input} value={form.name} onChange={set("name")} placeholder="Jane Doe" /></div>
+              <div style={S.formGroup}><label style={S.label}>Email</label><input style={S.input} value={form.email} onChange={set("email")} placeholder="jane@email.com" /></div>
+              <div style={S.formGroup}><label style={S.label}>Address</label><input style={S.input} value={form.address} onChange={set("address")} placeholder="123 Main St" /></div>
+              <div style={S.formGroup}><label style={S.label}>City</label><input style={S.input} value={form.city} onChange={set("city")} placeholder="New York" /></div>
+              <button style={S.btn("primary")} onClick={() => setStep(2)}>Continue to Payment</button>
+            </div>
+          )}
+          {step === 2 && (
+            <div>
+              <div style={S.formGroup}><label style={S.label}>Card Number</label><input style={S.input} value={form.card} onChange={set("card")} placeholder="4242 4242 4242 4242" maxLength={19} /></div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div style={S.formGroup}><label style={S.label}>Expiry</label><input style={S.input} value={form.expiry} onChange={set("expiry")} placeholder="MM/YY" /></div>
+                <div style={S.formGroup}><label style={S.label}>CVV</label><input style={S.input} value={form.cvv} onChange={set("cvv")} placeholder="123" maxLength={3} /></div>
+              </div>
+              <button style={S.btn("primary")} onClick={() => setStep(3)}>Review Order</button>
+            </div>
+          )}
+          {step === 3 && (
+            <div>
+              <div style={{ background: COLORS.surface, borderRadius: 10, padding: 16, marginBottom: 16, maxHeight: 200, overflowY: "auto" }}>
+                {cart.map(i => (
+                  <div key={i.id} style={{ display: "flex", justifyContent: "space-between", marginBottom: 8, fontSize: 14 }}>
+                    <span>{i.image} {i.name} × {i.qty}</span>
+                    <span style={{ color: COLORS.accent, fontWeight: 700 }}>${(i.price * i.qty).toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 20, fontWeight: 800, fontSize: 18 }}>
+                <span>Total</span><span style={{ color: COLORS.accent }}>${total.toFixed(2)}</span>
+              </div>
+              <button style={S.btn("success")} onClick={onConfirm}>Place Order 🎉</button>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ─── Orders View ──────────────────────────────────────────────────────────────
+function OrdersView({ orders }) {
+  if (orders.length === 0) return <div style={{ color: COLORS.muted, textAlign: "center", padding: 60 }}>No orders yet. Start shopping!</div>;
+  return (
+    <div>
+      <h2 style={S.sectionTitle}>My Orders</h2>
+      {orders.map(order => (
+        <div key={order.id} style={S.orderCard}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 15 }}>Order #{order.id}</div>
+              <div style={{ color: COLORS.muted, fontSize: 12 }}>{order.date}</div>
+            </div>
+            <span style={S.statusBadge(order.status)}>{order.status}</span>
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            {order.items.map(i => (
+              <div key={i.id} style={{ display: "flex", gap: 8, marginBottom: 4, fontSize: 13 }}>
+                <span>{i.image}</span><span style={{ flex: 1 }}>{i.name} × {i.qty}</span>
+                <span style={{ color: COLORS.accent, fontWeight: 700 }}>${(i.price * i.qty).toFixed(2)}</span>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", borderTop: `1px solid ${COLORS.card}`, paddingTop: 10, fontWeight: 800 }}>
+            <span style={{ color: COLORS.muted }}>Total</span>
+            <span style={{ color: COLORS.accent }}>${order.total.toFixed(2)}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── Admin Dashboard ──────────────────────────────────────────────────────────
+function AdminDashboard({ orders, products, users }) {
+  const [adminTab, setAdminTab] = useState("overview");
+  const totalRevenue = orders.reduce((s, o) => s + o.total, 0);
+
+  return (
+    <div>
+      <h2 style={S.sectionTitle}>⚙️ Admin Dashboard</h2>
+      <div style={S.tabs}>
+        {["overview", "products", "orders", "users"].map(t => (
+          <button key={t} style={S.tab(adminTab === t)} onClick={() => setAdminTab(t)}>
+            {t.charAt(0).toUpperCase() + t.slice(1)}
+          </button>
+        ))}
+      </div>
+
+      {adminTab === "overview" && (
+        <div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 16, marginBottom: 24 }}>
+            <div style={S.statCard}><div style={S.statNum}>{products.length}</div><div style={S.statLabel}>Products</div></div>
+            <div style={S.statCard}><div style={S.statNum}>{orders.length}</div><div style={S.statLabel}>Orders</div></div>
+            <div style={S.statCard}><div style={S.statNum}>${totalRevenue.toFixed(0)}</div><div style={S.statLabel}>Revenue</div></div>
+            <div style={S.statCard}><div style={S.statNum}>{users.length}</div><div style={S.statLabel}>Users</div></div>
+          </div>
+          <h3 style={{ color: COLORS.muted, fontSize: 15, marginBottom: 12 }}>Recent Orders</h3>
+          {orders.slice(0, 5).map(o => (
+            <div key={o.id} style={{ ...S.orderCard, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontWeight: 700 }}>#{o.id}</span>
+              <span style={{ color: COLORS.muted, fontSize: 13 }}>{o.user}</span>
+              <span style={S.statusBadge(o.status)}>{o.status}</span>
+              <span style={{ color: COLORS.accent, fontWeight: 700 }}>${o.total.toFixed(2)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {adminTab === "products" && (
+        <div style={{ overflowX: "auto" }}>
+          <table style={S.adminTable}>
+            <thead><tr><th style={S.th}>Product</th><th style={S.th}>Category</th><th style={S.th}>Price</th><th style={S.th}>Stock</th><th style={S.th}>Rating</th></tr></thead>
+            <tbody>
+              {products.map(p => (
+                <tr key={p.id}>
+                  <td style={S.td}><span style={{ marginRight: 8 }}>{p.image}</span>{p.name}</td>
+                  <td style={S.td}><span style={{ color: COLORS.muted }}>{p.category}</span></td>
+                  <td style={S.td}><span style={{ color: COLORS.accent, fontWeight: 700 }}>${p.price}</span></td>
+                  <td style={S.td}><span style={S.stockBadge(p.stock)}>{p.stock}</span></td>
+                  <td style={S.td}><Stars rating={p.rating} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {adminTab === "orders" && (
+        <div style={{ overflowX: "auto" }}>
+          <table style={S.adminTable}>
+            <thead><tr><th style={S.th}>Order ID</th><th style={S.th}>Customer</th><th style={S.th}>Items</th><th style={S.th}>Total</th><th style={S.th}>Status</th><th style={S.th}>Date</th></tr></thead>
+            <tbody>
+              {orders.map(o => (
+                <tr key={o.id}>
+                  <td style={S.td}>#{o.id}</td>
+                  <td style={S.td}>{o.user}</td>
+                  <td style={S.td}>{o.items.length} item(s)</td>
+                  <td style={S.td}><span style={{ color: COLORS.accent, fontWeight: 700 }}>${o.total.toFixed(2)}</span></td>
+                  <td style={S.td}><span style={S.statusBadge(o.status)}>{o.status}</span></td>
+                  <td style={S.td}><span style={{ color: COLORS.muted, fontSize: 12 }}>{o.date}</span></td>
+                </tr>
+              ))}
+              {orders.length === 0 && <tr><td colSpan={6} style={{ ...S.td, textAlign: "center", color: COLORS.muted }}>No orders yet</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {adminTab === "users" && (
+        <div style={{ overflowX: "auto" }}>
+          <table style={S.adminTable}>
+            <thead><tr><th style={S.th}>ID</th><th style={S.th}>Name</th><th style={S.th}>Email</th><th style={S.th}>Role</th></tr></thead>
+            <tbody>
+              {users.map(u => (
+                <tr key={u.id}>
+                  <td style={S.td}>{u.id}</td>
+                  <td style={S.td}>{u.name}</td>
+                  <td style={S.td}>{u.email}</td>
+                  <td style={S.td}><span style={{ ...S.statusBadge(u.role === "admin" ? "Delivered" : "Processing"), padding: "3px 10px" }}>{u.role}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Login View ───────────────────────────────────────────────────────────────
+function LoginView({ onLogin }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+
+  const handle = () => {
+    const user = MOCK_USERS.find(u => u.email === email && u.password === password);
+    if (user) { onLogin(user); setError(""); }
+    else setError("Invalid email or password.");
+  };
+
+  return (
+    <div style={S.loginBox}>
+      <div style={{ textAlign: "center", marginBottom: 28 }}>
+        <div style={{ fontSize: 40, marginBottom: 8 }}>🛍️</div>
+        <h2 style={{ margin: 0, fontWeight: 900, fontSize: 24 }}>Sign In</h2>
+        <p style={{ color: COLORS.muted, fontSize: 13, marginTop: 6 }}>
+          Try: <strong>admin@shop.com</strong> / admin123 &nbsp;|&nbsp; <strong>user@shop.com</strong> / user123
+        </p>
+      </div>
+      <div style={S.formGroup}><label style={S.label}>Email</label><input style={S.input} value={email} onChange={e => setEmail(e.target.value)} placeholder="email@example.com" /></div>
+      <div style={S.formGroup}><label style={S.label}>Password</label><input style={S.input} type="password" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === "Enter" && handle()} placeholder="••••••••" /></div>
+      {error && <div style={{ color: COLORS.accent, fontSize: 13, marginBottom: 12 }}>{error}</div>}
+      <button style={S.btn("primary")} onClick={handle}>Sign In</button>
+    </div>
+  );
+}
+
+// ─── Main App ─────────────────────────────────────────────────────────────────
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [view, setView] = useState("shop"); // shop | orders | admin
+  const [cart, dispatch] = useReducer(cartReducer, []);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [orders, setOrders] = useState([]);
+  const [toast, setToast] = useState("");
+  const [category, setCategory] = useState("All");
+  const [search, setSearch] = useState("");
+  const [products] = useState(PRODUCTS);
+
+  const showToast = msg => { setToast(msg); setTimeout(() => setToast(""), 2500); };
+
+  const handleAdd = product => {
+    dispatch({ type: "ADD", product });
+    showToast(`${product.name} added to cart!`);
+  };
+
+  const handleCheckout = () => {
+    const statuses = ["Processing", "Shipped", "Delivered"];
+    const newOrder = {
+      id: Date.now(),
+      items: [...cart],
+      total: cart.reduce((s, i) => s + i.price * i.qty, 0),
+      status: statuses[Math.floor(Math.random() * statuses.length)],
+      date: new Date().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
+      user: user?.name || "Guest",
+    };
+    setOrders(o => [newOrder, ...o]);
+    dispatch({ type: "CLEAR" });
+    setCheckoutOpen(false);
+    setCartOpen(false);
+    showToast("Order placed successfully! 🎉");
+    setView("orders");
+  };
+
+  const filtered = products.filter(p =>
+    (category === "All" || p.category === category) &&
+    p.name.toLowerCase().includes(search.toLowerCase())
+  );
+
+  if (!user) return <div style={S.app}><LoginView onLogin={u => { setUser(u); showToast(`Welcome, ${u.name}!`); }} /><Toast msg={toast} /></div>;
+
+  return (
+    <div style={S.app}>
+      {/* NAV */}
+      <nav style={S.nav}>
+        <div style={S.logo} onClick={() => setView("shop")}>Shop<span style={S.logoSpan}>Wave</span></div>
+        <div style={S.navLinks}>
+          <button style={S.navBtn(view === "shop")} onClick={() => setView("shop")}>Store</button>
+          <button style={S.navBtn(view === "orders")} onClick={() => setView("orders")}>Orders</button>
+          {user.role === "admin" && <button style={S.navBtn(view === "admin")} onClick={() => setView("admin")}>Admin</button>}
+          <button style={{ ...S.navBtn(false), position: "relative" }} onClick={() => setCartOpen(true)}>
+            🛒{cart.length > 0 && <span style={S.badge}>{cart.reduce((s, i) => s + i.qty, 0)}</span>}
+          </button>
+          <button style={{ ...S.navBtn(false), color: COLORS.muted }} onClick={() => setUser(null)}>
+            {user.name.split(" ")[0]} ↩
+          </button>
+        </div>
+      </nav>
+
+      {/* MAIN */}
+      <div style={S.main}>
+        {view === "shop" && (
+          <>
+            <div style={S.hero}>
+              <div>
+                <h1 style={S.heroTitle}>Discover <span style={S.accentText}>Amazing</span><br />Products</h1>
+                <p style={S.heroSub}>Free shipping on orders over $50 · Easy returns</p>
+              </div>
+              <div style={{ fontSize: 72 }}>🛍️</div>
+            </div>
+            <div style={S.filters}>
+              {CATEGORIES.map(c => <button key={c} style={S.filterBtn(category === c)} onClick={() => setCategory(c)}>{c}</button>)}
+              <input style={S.searchInput} placeholder="🔍 Search..." value={search} onChange={e => setSearch(e.target.value)} />
+            </div>
+            <div style={{ color: COLORS.muted, fontSize: 13, marginBottom: 16 }}>{filtered.length} product{filtered.length !== 1 ? "s" : ""}</div>
+            <div style={S.grid}>
+              {filtered.map(p => <ProductCard key={p.id} product={p} onAdd={handleAdd} />)}
+            </div>
+            {filtered.length === 0 && <div style={{ textAlign: "center", color: COLORS.muted, padding: 60, fontSize: 18 }}>No products found 😔</div>}
+          </>
+        )}
+
+        {view === "orders" && <OrdersView orders={orders.filter(o => user.role === "admin" || o.user === user.name)} />}
+        {view === "admin" && user.role === "admin" && <AdminDashboard orders={orders} products={products} users={MOCK_USERS} />}
+      </div>
+
+      {/* CART */}
+      {cartOpen && <CartPanel cart={cart} dispatch={dispatch} onClose={() => setCartOpen(false)} onCheckout={() => { setCartOpen(false); setCheckoutOpen(true); }} />}
+
+      {/* CHECKOUT */}
+      {checkoutOpen && <CheckoutModal cart={cart} onClose={() => setCheckoutOpen(false)} onConfirm={handleCheckout} />}
+
+      {/* TOAST */}
+      <Toast msg={toast} />
+    </div>
+  );
+}
